@@ -1,7 +1,8 @@
 import { ObjectId, type Document, type Filter } from 'mongodb'
 import { getLogsCollection } from '../mongodb'
 import type { Log } from '../types'
-import { buildSearchText, escapeRegex } from '../text'
+import { buildSearchText, escapeRegex, htmlToPlainText } from '../text'
+import { makeSnippet } from '../search/snippet'
 import type { DeadlineFilter } from '../log-filters'
 
 export interface LogDocument {
@@ -313,4 +314,43 @@ export async function getLogStats(userId: string): Promise<LogStats> {
     hasLoggedToday: logsToday > 0,
     upcomingDeadlines: upcomingDeadlineDocs.map(doc => documentToLog(doc as LogDocument)),
   }
+}
+
+export interface SearchHit {
+  id: string
+  title: string
+  date: string
+  entryType: string
+  snippet: string
+}
+
+/** One user's logs matching `q` in title, description text or todos. Exact titles first, then newest. */
+export async function searchLogs(userId: string, q: string, limit: number): Promise<SearchHit[]> {
+  if (!ObjectId.isValid(userId)) return []
+  const term = q.trim().toLowerCase()
+  if (!term) return []
+  const collection = await getLogsCollection()
+  const docs = await collection
+    .aggregate([
+      { $match: { userId: new ObjectId(userId), deletedAt: null, searchText: { $regex: escapeRegex(term) } } },
+      { $addFields: { _exact: { $eq: [{ $toLower: '$title' }, term] } } },
+      { $sort: { _exact: -1, date: -1, _id: -1 } },
+      { $limit: limit },
+      { $project: { title: 1, date: 1, entryType: 1, description: 1, todos: 1 } },
+    ])
+    .toArray()
+
+  return docs.map((d) => {
+    const description = htmlToPlainText(d.description)
+    const todoText = ((d.todos ?? []) as { text: string }[]).map((t) => t.text).join(' · ')
+    // Show the part that matched; fall back to the description when only the title matched.
+    const source = [description, todoText].find((t) => t.toLowerCase().includes(term)) ?? description
+    return {
+      id: d._id.toString(),
+      title: d.title,
+      date: d.date,
+      entryType: d.entryType,
+      snippet: makeSnippet(source, term),
+    }
+  })
 }

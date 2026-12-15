@@ -3,7 +3,9 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
-import { LogOut, LayoutDashboard, FileText, Settings, Shield, User } from 'lucide-react'
+import { LogOut, LayoutDashboard, FileText, Search, Settings, Shield, User } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { GlobalSearchOverlay } from '@/components/search/GlobalSearchOverlay'
 import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 import {
@@ -24,6 +26,18 @@ const NAV_ITEMS = [
 const ADMIN_ITEM = { name: 'Admin', href: '/dashboard/admin/users', icon: Shield }
 
 export function DashboardNav() {
+  const [searchOpen, setSearchOpen] = useState(false)
+  // ⌘K / Ctrl+K opens search from any dashboard page.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const pathname = usePathname()
   const router = useRouter()
   const { data: session } = useSession()
@@ -86,6 +100,17 @@ export function DashboardNav() {
             </div>
           </div>
           <div className="flex items-center space-x-4">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search logs"
+              aria-keyshortcuts="Meta+K Control+K"
+              className="flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground sm:w-56 sm:px-3"
+            >
+              <Search className="h-4 w-4" aria-hidden />
+              <span className="hidden flex-1 text-left sm:inline">Search</span>
+              <kbd className="hidden rounded border border-border px-1.5 font-mono text-[11px] sm:inline">⌘K</kbd>
+            </button>
             <span className="text-sm text-muted-foreground hidden md:block">
               {profile?.full_name || profile?.email || session.user.email}
             </span>
@@ -134,6 +159,7 @@ export function DashboardNav() {
           </div>
         </div>
       </div>
+      <GlobalSearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
     </motion.nav>
   )
 }
