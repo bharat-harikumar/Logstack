@@ -3,7 +3,7 @@ import { hash } from 'bcryptjs'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import clientPromise from '@/lib/mongodb'
-import { isEmailAllowed } from '@/lib/db/allowed-emails'
+import { isEmailAllowed, removeAllowedEmail } from '@/lib/db/allowed-emails'
 import { recordActivity } from '@/lib/db/activity'
 import { signupSchema } from '@/lib/validation'
 
@@ -67,6 +67,7 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     })
     
+    await removeAllowedEmail(email) // the invite is used up
     await recordActivity(insertResult.insertedId.toString(), 'signup')
 
     return NextResponse.json({

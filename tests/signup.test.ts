@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { resetDb } from './setup-mongo'
 import { jsonRequest, insertUser, activity } from './helpers'
-import { addAllowedEmail } from '@/lib/db/allowed-emails'
+import { addAllowedEmail, listAllowedEmails } from '@/lib/db/allowed-emails'
 import { POST } from '@/app/api/auth/signup/route'
 
 const body = (email: string) => ({ email, password: 'AuditPass123', confirmPassword: 'AuditPass123' })
@@ -24,6 +24,13 @@ describe('invite-only signup', () => {
     const res = await POST(jsonRequest('/api/auth/signup', 'POST', body('Invited@Example.com')))
     expect(res.status).toBeLessThan(300)
     expect((await activity()).map((a) => a.action)).toEqual(['signup'])
+  })
+
+  it('a used invite leaves the pending list', async () => {
+    const owner = await insertUser({ email: 'admin@example.com' })
+    await addAllowedEmail('invited@example.com', owner)
+    await POST(jsonRequest('/api/auth/signup', 'POST', body('invited@example.com')))
+    expect(await listAllowedEmails()).toEqual([])
   })
 
   it('lets the very first user sign up when there are no users yet', async () => {
