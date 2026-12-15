@@ -40,7 +40,7 @@ export function DashboardNav() {
     <motion.nav
       initial={{ y: -100 }}
       animate={{ y: 0 }}
-      className="bg-card border-b border-border shadow-lg sticky top-0 z-50 backdrop-blur-sm bg-card/95"
+      className="bg-card border-b border-border shadow-lg sticky top-0 z-50 backdrop-blur-xs bg-card/95"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16">
@@ -49,7 +49,7 @@ export function DashboardNav() {
               <div className="w-8 h-8 bg-accent rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform">
                 <span className="text-white font-bold text-lg">L</span>
               </div>
-              <span className="text-xl font-bold bg-gradient-to-r from-accent to-accent/70 bg-clip-text text-transparent">
+              <span className="text-xl font-bold bg-linear-to-r from-accent to-accent/70 bg-clip-text text-transparent">
                 LogStack
               </span>
             </Link>

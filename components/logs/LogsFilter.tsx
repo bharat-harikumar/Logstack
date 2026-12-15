@@ -84,7 +84,7 @@ export function LogsFilter({
             const [newSortBy, newSortOrder] = e.target.value.split('-') as [typeof sortBy, typeof sortOrder]
             onSortChange(newSortBy, newSortOrder)
           }}
-          className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
         >
           <option value="date-desc">Date (Newest)</option>
           <option value="date-asc">Date (Oldest)</option>

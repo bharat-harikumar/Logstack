@@ -73,7 +73,7 @@ export default function ForgotPasswordPage() {
                     <div>
                       <p className="text-sm font-medium">Email sent!</p>
                       <p className="text-sm text-muted-foreground mt-1">
-                        We've sent a password reset link to <strong>{email}</strong>.
+                        We&apos;ve sent a password reset link to <strong>{email}</strong>.
                         Please check your inbox and follow the instructions.
                       </p>
                     </div>

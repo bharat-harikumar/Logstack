@@ -23,6 +23,13 @@ interface LogsTableProps {
   onDelete: (id: string) => void
 }
 
+function SortIcon({ column, sortBy, sortOrder }: { column: string; sortBy: string; sortOrder: string }) {
+  if (sortBy !== column) {
+    return <span className="ml-1 opacity-50">↕</span>
+  }
+  return sortOrder === 'asc' ? <span className="ml-1">↑</span> : <span className="ml-1">↓</span>
+}
+
 export function LogsTable({
   logs,
   isSelectMode,
@@ -37,13 +44,6 @@ export function LogsTable({
   onUpdateTitle,
   onDelete,
 }: LogsTableProps) {
-  const SortIcon = ({ column }: { column: string }) => {
-    if (sortBy !== column) {
-      return <span className="ml-1 opacity-50">↕</span>
-    }
-    return sortOrder === 'asc' ? <span className="ml-1">↑</span> : <span className="ml-1">↓</span>
-  }
-
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto">
@@ -72,7 +72,7 @@ export function LogsTable({
               >
                 <div className="flex items-center">
                   Date
-                  <SortIcon column="date" />
+                  <SortIcon column="date" sortBy={sortBy} sortOrder={sortOrder} />
                 </div>
               </th>
               <th className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider">
@@ -84,7 +84,7 @@ export function LogsTable({
               >
                 <div className="flex items-center">
                   Title
-                  <SortIcon column="title" />
+                  <SortIcon column="title" sortBy={sortBy} sortOrder={sortOrder} />
                 </div>
               </th>
               <th className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider">
@@ -203,7 +203,7 @@ export function LogsTable({
                     >
                       <td colSpan={isSelectMode ? 8 : 7} className="px-6 py-4">
                         <div className="flex items-start gap-3">
-                          <FileText className="h-4 w-4 text-muted-foreground mt-1 flex-shrink-0" />
+                          <FileText className="h-4 w-4 text-muted-foreground mt-1 shrink-0" />
                           <div className="flex-1">
                             <div className="text-xs font-medium text-muted-foreground mb-2">Description</div>
                             <div 

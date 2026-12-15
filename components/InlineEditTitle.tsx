@@ -74,7 +74,7 @@ export function InlineEditTitle({ logId, initialTitle, onSave }: InlineEditTitle
           onBlur={handleSave}
           disabled={isSaving}
           maxLength={200}
-          className="flex-1 bg-background border border-accent rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+          className="flex-1 bg-background border border-accent rounded px-2 py-1 text-sm focus:outline-hidden focus:ring-2 focus:ring-accent"
         />
         <button
           onClick={handleSave}

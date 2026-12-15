@@ -7,16 +7,17 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ENTRY_TYPES, TYPE_STYLES } from '@/lib/constants'
 import { useState, memo } from 'react'
+import type { Log } from '@/lib/types'
 
 interface LogCardProps {
-  log: any
+  log: Log
   onDelete: (id: string) => void
 }
 
 export const LogCard = memo(function LogCard({ log, onDelete }: LogCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
   const typeLabel = ENTRY_TYPES.find((t) => t.value === log.entry_type)?.label || log.entry_type
-  const todosCount = log.todos ? JSON.parse(log.todos).length : 0
+  const todosCount = log.todos?.length ?? 0
   const hasDescription = log.description && log.description.trim() !== '' && log.description !== '<p></p>'
 
   return (
