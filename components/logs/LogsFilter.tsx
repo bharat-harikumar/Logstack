@@ -1,6 +1,6 @@
 'use client'
 
-import { Search, X, Download, CalendarDays, FileText, AlarmClock } from 'lucide-react'
+import { Search, X, CalendarDays, FileText, AlarmClock } from 'lucide-react'
 import { format, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,7 @@ import { DatePicker } from '@/components/DatePicker'
 import { ENTRY_TYPES, TYPE_COLORS } from '@/lib/constants'
 import { countActiveFilters, type DeadlineFilter, type LogFilters } from '@/lib/log-filters'
 import { FilterPanel } from './FilterPanel'
+import { ExportMenu } from '@/components/export/ExportMenu'
 
 interface LogsFilterProps {
   filters: LogFilters
@@ -15,7 +16,8 @@ interface LogsFilterProps {
   isSearching: boolean
   onSearchChange: (value: string) => void
   onChange: (patch: Partial<LogFilters>) => void
-  onExport: (format: 'csv' | 'json') => void
+  /** URL query of the current filters, for exporting every matching log. */
+  exportQuery: string
 }
 
 const SORT_OPTIONS = [
@@ -47,7 +49,7 @@ const QUICK_RANGES: { label: string; range: () => [Date, Date] }[] = [
   { label: 'Last 30 days', range: () => [subDays(new Date(), 30), new Date()] },
 ]
 
-export function LogsFilter({ filters, searchInput, isSearching, onSearchChange, onChange, onExport }: LogsFilterProps) {
+export function LogsFilter({ filters, searchInput, isSearching, onSearchChange, onChange, exportQuery }: LogsFilterProps) {
   const toggleType = (type: string) =>
     onChange({ types: filters.types.includes(type) ? filters.types.filter((t) => t !== type) : [...filters.types, type] })
 
@@ -101,16 +103,7 @@ export function LogsFilter({ filters, searchInput, isSearching, onSearchChange, 
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => onExport('csv')} className="flex-1" title="Export matching logs as CSV">
-            <Download className="-ml-1 mr-2 h-4 w-4" />
-            CSV
-          </Button>
-          <Button variant="outline" onClick={() => onExport('json')} className="flex-1" title="Export matching logs as JSON">
-            <Download className="-ml-1 mr-2 h-4 w-4" />
-            JSON
-          </Button>
-        </div>
+        <ExportMenu query={exportQuery} label="Export matching" className="w-full" />
       </div>
 
       <div className="h-px bg-border" />

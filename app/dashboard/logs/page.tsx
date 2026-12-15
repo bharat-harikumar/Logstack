@@ -1,7 +1,6 @@
 'use client'
 
 import { Suspense, useState, useMemo, useCallback, useEffect } from 'react'
-import { format } from 'date-fns'
 import { useDebounce } from '@/lib/hooks/useDebounce'
 import { FileText } from 'lucide-react'
 import { LogsTableSkeleton } from '@/components/LogsTableSkeleton'
@@ -17,7 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { useLogs } from '@/lib/hooks/useLogs'
 import { useLogFilters } from '@/lib/hooks/useLogFilters'
-import { countActiveFilters, type SortKey } from '@/lib/log-filters'
+import { countActiveFilters, toSearchParams, type SortKey } from '@/lib/log-filters'
 import { useDeleteLog, useBulkDeleteLogs, useUpdateLog } from '@/lib/hooks/useLogMutations'
 import { ActiveFilters } from '@/components/logs/ActiveFilters'
 import { LogsFilter } from '@/components/logs/LogsFilter'
@@ -92,91 +91,6 @@ function LogsPageContent() {
     return updateMutation.mutateAsync({ id, data: { title: newTitle } })
   }, [updateMutation])
 
-  const handleBulkExport = useCallback((exportFormat: 'csv' | 'json') => {
-    const selectedLogsData = logs.filter(log => selectedLogs.has(log.id))
-    
-    if (exportFormat === 'csv') {
-      const headers = ['id', 'date', 'entry_type', 'title', 'todos', 'description', 'deadline']
-      const csvContent = [
-        headers.join(','),
-        ...selectedLogsData.map((log) =>
-          headers.map(h => {
-            const value = log[h as keyof typeof log]
-            if (h === 'todos') return `"${JSON.stringify(value || []).replace(/"/g, '""')}"`
-            if (typeof value === 'string' && value.includes(',')) return `"${value.replace(/"/g, '""')}"`
-            return value || ''
-          }).join(',')
-        ),
-      ].join('\n')
-
-      const blob = new Blob([csvContent], { type: 'text/csv' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `selected-logs-${format(new Date(), 'yyyyMMdd')}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success(`${selectedLogs.size} log(s) exported as CSV`)
-    } else {
-      const jsonContent = JSON.stringify(selectedLogsData, null, 2)
-      const blob = new Blob([jsonContent], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `selected-logs-${format(new Date(), 'yyyyMMdd')}.json`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success(`${selectedLogs.size} log(s) exported as JSON`)
-    }
-  }, [logs, selectedLogs])
-
-  const handleExport = useCallback((exportFormat: 'csv' | 'json') => {
-    if (logs.length === 0) {
-      toast.error('No logs to export')
-      return
-    }
-
-    if (exportFormat === 'csv') {
-      const headers = ['id', 'date', 'entry_type', 'title', 'todos', 'description', 'deadline', 'created_at', 'updated_at']
-      const csvContent = [
-        headers.join(','),
-        ...logs.map((log) =>
-          headers
-            .map((header) => {
-              const value = log[header as keyof typeof log]
-              if (header === 'todos') {
-                return `"${JSON.stringify(value || []).replace(/"/g, '""')}"`
-              }
-              if (typeof value === 'string' && value.includes(',')) {
-                return `"${value.replace(/"/g, '""')}"`
-              }
-              return value || ''
-            })
-            .join(',')
-        ),
-      ].join('\n')
-
-      const blob = new Blob([csvContent], { type: 'text/csv' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `worklogs-${format(new Date(), 'yyyyMMdd')}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('CSV exported successfully')
-    } else {
-      const jsonContent = JSON.stringify(logs, null, 2)
-      const blob = new Blob([jsonContent], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `worklogs-${format(new Date(), 'yyyyMMdd')}.json`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('JSON exported successfully')
-    }
-  }, [logs])
-
   const toggleSelectAll = useCallback(() => {
     if (selectedLogs.size === logs.length) {
       setSelectedLogs(new Set())
@@ -220,6 +134,7 @@ function LogsPageContent() {
   }, [clear])
 
   const hasActiveFilters = countActiveFilters(filters) > 0
+  const exportQuery = useMemo(() => toSearchParams(filters).toString(), [filters])
   const setCurrentPage = useCallback((page: number) => setFilters({ page }), [setFilters])
 
   return (
@@ -240,7 +155,8 @@ function LogsPageContent() {
             setIsSelectMode(!isSelectMode)
             setSelectedLogs(new Set())
           }}
-          onBulkExport={handleBulkExport}
+          exportQuery={exportQuery}
+          selectedIds={Array.from(selectedLogs)}
           onBulkDelete={handleBulkDelete}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={clearFilters}
@@ -255,7 +171,7 @@ function LogsPageContent() {
         isSearching={isSearching}
         onSearchChange={setSearchInput}
         onChange={setFilters}
-        onExport={handleExport}
+        exportQuery={exportQuery}
       />
 
       {/* Mobile Card View */}
