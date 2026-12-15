@@ -11,9 +11,11 @@ const bodySchema = z.object({
   query: z.string().max(2000),
   ids: z.array(z.string().max(24)).max(EXPORT_CAP).optional(),
   now: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).optional(),
+  offset: z.number().int().min(0).max(EXPORT_CAP).default(0),
 })
 
-// POST /api/logs/export - every matching log (or the selected ones) for building a file in the browser.
+// POST /api/logs/export - one page (EXPORT_PAGE) of the matching or selected logs; the browser asks for
+// pages until it has them all (up to EXPORT_CAP), then builds the file.
 // POST, because a long list of selected ids doesn't fit in a URL.
 export async function POST(request: NextRequest) {
   const guard = await requireUser()
@@ -23,10 +25,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'VALIDATION_ERROR', message: parsed.error.issues[0].message }, { status: 400 })
   }
   try {
-    const { query, ids, now } = parsed.data
+    const { query, ids, now, offset } = parsed.data
     const filters = parseLogFilters(new URLSearchParams(query))
     const options = { ...toQueryOptions(filters, guard.session.user.id, now), limit: undefined, offset: undefined }
-    const { logs, total } = await getLogsForExport(options, ids)
+    const { logs, total } = await getLogsForExport(options, ids, offset)
     return NextResponse.json({
       logs: logs.map((log) => {
         const description = log.description ? sanitizeHtml(log.description, LOG_HTML_SANITIZE) : null

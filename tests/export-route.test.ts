@@ -17,7 +17,7 @@ describe('POST /api/logs/export', () => {
     vi.mocked(getServerSession).mockResolvedValue(sessionFor(userA))
   })
 
-  it('returns all 37 matching logs, not one page', async () => {
+  it('returns all 37 matching logs, not one page of the list', async () => {
     for (let i = 0; i < 37; i++) await createLog({ userId: userA, date: '2026-12-01', entryType: 'win', title: `w${i}` })
     await createLog({ userId: userA, date: '2026-12-01', entryType: 'learning', title: 'other' })
     const body = await (await POST(jsonRequest('/x', 'POST', { query: 'types=win' }))).json()
@@ -26,13 +26,25 @@ describe('POST /api/logs/export', () => {
     expect(body.capped).toBe(false)
   })
 
+  it('returns one page at a time with offset', async () => {
+    const docs = Array.from({ length: 1200 }, (_, i) => ({ userId: new ObjectId(userA), date: '2026-12-01', entryType: 'win', title: `t${i}`, todos: null, description: null, deadline: null, deletedAt: null, createdAt: new Date(), updatedAt: new Date() }))
+    await (await getDb()).collection('logs').insertMany(docs)
+    const first = await (await POST(jsonRequest('/x', 'POST', { query: '' }))).json()
+    expect(first.logs).toHaveLength(500)
+    expect(first.total).toBe(1200)
+    const last = await (await POST(jsonRequest('/x', 'POST', { query: '', offset: 1000 }))).json()
+    expect(last.logs).toHaveLength(200)
+  })
+
   it('caps at 5000 and says so', async () => {
     const docs = Array.from({ length: 5001 }, (_, i) => ({ userId: new ObjectId(userA), date: '2026-12-01', entryType: 'win', title: `t${i}`, todos: null, description: null, deadline: null, deletedAt: null, createdAt: new Date(), updatedAt: new Date() }))
     await (await getDb()).collection('logs').insertMany(docs)
-    const body = await (await POST(jsonRequest('/x', 'POST', { query: '' }))).json()
-    expect(body.logs).toHaveLength(5000)
+    const body = await (await POST(jsonRequest('/x', 'POST', { query: '', offset: 4500 }))).json()
+    expect(body.logs).toHaveLength(500)
     expect(body.total).toBe(5001)
     expect(body.capped).toBe(true)
+    const beyond = await (await POST(jsonRequest('/x', 'POST', { query: '', offset: 5000 }))).json()
+    expect(beyond.logs).toHaveLength(0)
   })
 
   it("ids from another user's logs return none of them", async () => {

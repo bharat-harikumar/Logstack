@@ -12,16 +12,26 @@ export const FORMAT_LABEL: Record<ExportFormat, string> = {
   json: 'JSON',
 }
 
-/** Fetches the logs to export: everything matching `query`, or only `ids`. */
+const EXPORT_CAP = 5000
+
+/** Fetches the logs to export, page by page: everything matching `query`, or only `ids`, up to 5,000. */
 export async function fetchExportLogs(query: string, ids?: string[]) {
-  const res = await fetch('/api/logs/export', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ query, ids, now: localNow() }),
-  })
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(body.message || 'Export failed')
-  return body as { logs: ExportLog[]; total: number; capped: boolean }
+  const now = localNow()
+  const logs: ExportLog[] = []
+  let total = 0
+  do {
+    const res = await fetch('/api/logs/export', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query, ids, now, offset: logs.length }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body.message || 'Export failed')
+    total = body.total
+    if (!body.logs.length) break
+    logs.push(...body.logs)
+  } while (logs.length < Math.min(total, EXPORT_CAP))
+  return { logs: logs.slice(0, EXPORT_CAP), total, capped: total > EXPORT_CAP }
 }
 
 /**

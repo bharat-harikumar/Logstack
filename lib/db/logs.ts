@@ -356,17 +356,24 @@ export async function searchLogs(userId: string, q: string, limit: number): Prom
 }
 
 export const EXPORT_CAP = 5000
+/** Logs per export request, so each response stays far below Vercel's 4.5 MB body limit. */
+export const EXPORT_PAGE = 500
 
-/** Every log matching the filters (no paging), optionally only the given ids, up to EXPORT_CAP. */
+/** One page of the logs matching the filters, optionally only the given ids; never past EXPORT_CAP. */
 export async function getLogsForExport(
   options: LogsQueryOptions,
-  ids?: string[]
+  ids?: string[],
+  offset = 0
 ): Promise<{ logs: Log[]; total: number }> {
   const collection = await getLogsCollection()
   const query = buildLogsQuery(options)
   if (ids) query._id = { $in: ids.filter(isValidObjectId).map((id) => new ObjectId(id)) }
   const [docs, total] = await Promise.all([
-    collection.aggregate([{ $match: query }, ...buildLogsSort(options), { $limit: EXPORT_CAP }]).toArray(),
+    offset >= EXPORT_CAP
+      ? Promise.resolve([])
+      : collection
+          .aggregate([{ $match: query }, ...buildLogsSort(options), { $skip: offset }, { $limit: Math.min(EXPORT_PAGE, EXPORT_CAP - offset) }])
+          .toArray(),
     collection.countDocuments(query),
   ])
   return { logs: docs.map((doc) => documentToLog(doc as LogDocument)), total }

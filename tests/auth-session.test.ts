@@ -71,3 +71,22 @@ describe('route guards', () => {
     expect('session' in (await requireAdmin())).toBe(true)
   })
 })
+
+describe('jwt callback refresh', () => {
+  beforeEach(resetDb)
+  const stale = (id: string, extra: Partial<JWT> = {}) => token(id, { checkedAt: Date.now() - 10 * 60_000, ...extra })
+
+  it('signs out (throws) when an admin reset bumped sessionVersion', async () => {
+    const id = await insertUser({ sessionVersion: 1 })
+    await expect(authOptions.callbacks!.jwt!({ token: stale(id) } as never)).rejects.toThrow('SESSION_REVOKED')
+  })
+
+  it('keeps the session when the DB is briefly unreachable', async () => {
+    const id = await insertUser()
+    const { Collection } = await import('mongodb')
+    vi.spyOn(Collection.prototype, 'findOne').mockRejectedValueOnce(new Error('connection reset'))
+    const t = await authOptions.callbacks!.jwt!({ token: stale(id) } as never)
+    expect(t.id).toBe(id)
+    vi.restoreAllMocks()
+  })
+})

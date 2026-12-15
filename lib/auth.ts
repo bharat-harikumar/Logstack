@@ -125,7 +125,14 @@ export const authOptions: NextAuthOptions = {
       }
       // Values always come from the DB, never from data the client sends with update().
       if (trigger === 'update' || Date.now() - (token.checkedAt ?? 0) > REFRESH_MS) {
-        const fresh = await refreshTokenFromDb(token)
+        let fresh: JWT | null
+        try {
+          fresh = await refreshTokenFromDb(token)
+        } catch (error) {
+          // A DB blip must not end everyone's session; check again on the next request.
+          console.error('Session refresh failed, keeping current session:', error)
+          return token
+        }
         // Throwing makes NextAuth clear the session cookie: the user is signed out.
         if (!fresh) throw new Error('SESSION_REVOKED')
         return fresh
