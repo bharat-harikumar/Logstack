@@ -1,6 +1,8 @@
-import { ObjectId, Sort } from 'mongodb'
+import { ObjectId, type Document, type Filter } from 'mongodb'
 import { getLogsCollection } from '../mongodb'
 import type { Log } from '../types'
+import { buildSearchText, escapeRegex } from '../text'
+import type { DeadlineFilter } from '../log-filters'
 
 export interface LogDocument {
   _id: ObjectId
@@ -11,6 +13,7 @@ export interface LogDocument {
   todos: { text: string; done: boolean }[] | null
   description: string | null
   deadline: string | null
+  searchText?: string
   deletedAt: Date | null
   createdAt: Date
   updatedAt: Date
@@ -46,6 +49,10 @@ export interface LogsQueryOptions {
   sortBy?: string
   sortOrder?: 'asc' | 'desc'
   includeDeleted?: boolean
+  deadline?: DeadlineFilter
+  openTodos?: boolean
+  /** Browser-local YYYY-MM-DDTHH:mm; deadlines are stored in that form without a timezone. */
+  now?: string
 }
 
 // Maps client-facing snake_case sort keys to MongoDB camelCase field names
@@ -56,6 +63,8 @@ const SORT_FIELD_MAP: Record<string, string> = {
   createdAt: 'createdAt',
   updated_at: 'updatedAt',
   updatedAt: 'updatedAt',
+  entry_type: 'entryType',
+  deadline: 'deadline',
 }
 
 export function isValidObjectId(id: string): boolean {
@@ -90,6 +99,7 @@ export async function createLog(input: CreateLogInput): Promise<Log> {
     todos: input.todos ?? null,
     description: input.description ?? null,
     deadline: input.deadline ?? null,
+    searchText: buildSearchText(input),
     deletedAt: null,
     createdAt: now,
     updatedAt: now,
@@ -120,7 +130,12 @@ export async function updateLog(id: string, userId: string, input: UpdateLogInpu
     { returnDocument: 'after' }
   )
 
-  return result ? documentToLog(result as LogDocument) : null
+  if (!result) return null
+  if (input.title !== undefined || input.description !== undefined || input.todos !== undefined) {
+    const searchText = buildSearchText(result as unknown as LogDocument)
+    await collection.updateOne({ _id: result._id }, { $set: { searchText } })
+  }
+  return documentToLog(result as LogDocument)
 }
 
 export async function softDeleteLog(id: string, userId: string): Promise<boolean> {
@@ -166,44 +181,55 @@ export async function getLogById(id: string, userId: string): Promise<Log | null
   return doc ? documentToLog(doc as LogDocument) : null
 }
 
-export async function getLogs(options: LogsQueryOptions): Promise<{ logs: Log[]; total: number }> {
-  const collection = await getLogsCollection()
+const plusDays = (localDateTime: string, days: number) =>
+  new Date(new Date(localDateTime + ':00Z').getTime() + days * 86_400_000).toISOString().slice(0, 16)
 
-  const query: Record<string, unknown> = {
-    userId: new ObjectId(options.userId),
-  }
-
-  if (!options.includeDeleted) {
-    query.deletedAt = null
-  }
-
-  if (options.selectedTypes && options.selectedTypes.length > 0) {
-    query.entryType = { $in: options.selectedTypes }
-  }
-
+/** The Mongo filter for a user's logs. Shared by the list and export so both apply identical filters. */
+export function buildLogsQuery(options: LogsQueryOptions): Filter<Document> {
+  const query: Filter<Document> = { userId: new ObjectId(options.userId) }
+  if (!options.includeDeleted) query.deletedAt = null
+  if (options.selectedTypes && options.selectedTypes.length > 0) query.entryType = { $in: options.selectedTypes }
   if (options.startDate || options.endDate) {
     const dateQuery: Record<string, string> = {}
     if (options.startDate) dateQuery.$gte = options.startDate
     if (options.endDate) dateQuery.$lte = options.endDate
     query.date = dateQuery
   }
-
   if (options.searchTerm) {
-    query.$or = [
-      { title: { $regex: options.searchTerm, $options: 'i' } },
-      { description: { $regex: options.searchTerm, $options: 'i' } },
+    query.searchText = { $regex: escapeRegex(options.searchTerm.toLowerCase()) }
+  }
+  if (options.deadline) {
+    const now = options.now ?? new Date().toISOString().slice(0, 16)
+    if (options.deadline === 'none') query.deadline = null
+    if (options.deadline === 'overdue') query.deadline = { $ne: null, $lt: now }
+    if (options.deadline === 'next7') query.deadline = { $gte: now, $lt: plusDays(now, 7) }
+  }
+  if (options.openTodos) query.todos = { $elemMatch: { done: false } }
+  return query
+}
+
+/** Sort stages; logs without a deadline always go last when sorting by deadline. */
+export function buildLogsSort(options: LogsQueryOptions): Document[] {
+  const field = SORT_FIELD_MAP[options.sortBy ?? 'date'] ?? 'date'
+  const direction = options.sortOrder === 'asc' ? 1 : -1
+  if (field === 'deadline') {
+    return [
+      { $addFields: { _noDeadline: { $eq: [{ $ifNull: ['$deadline', null] }, null] } } },
+      { $sort: { _noDeadline: 1, deadline: direction, _id: -1 } },
+      { $project: { _noDeadline: 0 } },
     ]
   }
+  return [{ $sort: { [field]: direction, _id: -1 } }]
+}
 
-  const sortField = SORT_FIELD_MAP[options.sortBy ?? 'date'] ?? 'date'
-  const sortDirection = options.sortOrder === 'asc' ? 1 : -1
-  const sort: Sort = { [sortField]: sortDirection }
-
+export async function getLogs(options: LogsQueryOptions): Promise<{ logs: Log[]; total: number }> {
+  const collection = await getLogsCollection()
+  const query = buildLogsQuery(options)
   const limit = Math.min(options.limit ?? 10, 100)
   const offset = options.offset ?? 0
 
   const [docs, total] = await Promise.all([
-    collection.find(query).sort(sort).skip(offset).limit(limit).toArray(),
+    collection.aggregate([{ $match: query }, ...buildLogsSort(options), { $skip: offset }, { $limit: limit }]).toArray(),
     collection.countDocuments(query),
   ])
 

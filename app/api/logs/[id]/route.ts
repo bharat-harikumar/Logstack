@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireUser } from '@/lib/admin-guard'
 import { recordActivity } from '@/lib/db/activity'
+import { LOG_HTML_SANITIZE } from '@/lib/text'
 import { getLogById, updateLog, softDeleteLog, isValidObjectId } from '@/lib/db/logs'
 import { logSchema } from '@/lib/validation'
 import sanitizeHtml from 'sanitize-html'
@@ -64,11 +65,7 @@ export async function PATCH(
     const { title, entry_type, date, todos, description, deadline } = result.data
 
     const sanitizedDescription =
-      description !== undefined ? (description ? sanitizeHtml(description, {
-        allowedTags: ['p', 'br', 'strong', 'em', 'u', 'a', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'blockquote', 'code', 'pre'],
-        allowedAttributes: { a: ['href', 'target', 'rel'] },
-        transformTags: { a: sanitizeHtml.simpleTransform('a', { target: '_blank', rel: 'noopener noreferrer' }) },
-      }) : null) : undefined
+      description !== undefined ? (description ? sanitizeHtml(description, LOG_HTML_SANITIZE) : null) : undefined
 
     const log = await updateLog(id, session.user.id, {
       title,

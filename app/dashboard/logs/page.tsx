@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useCallback, useEffect } from 'react'
+import { Suspense, useState, useMemo, useCallback, useEffect } from 'react'
 import { format } from 'date-fns'
 import { useDebounce } from '@/lib/hooks/useDebounce'
 import { FileText } from 'lucide-react'
@@ -16,6 +16,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useLogs } from '@/lib/hooks/useLogs'
+import { useLogFilters } from '@/lib/hooks/useLogFilters'
+import { countActiveFilters, type SortKey } from '@/lib/log-filters'
 import { useDeleteLog, useBulkDeleteLogs, useUpdateLog } from '@/lib/hooks/useLogMutations'
 import { ActiveFilters } from '@/components/logs/ActiveFilters'
 import { LogsFilter } from '@/components/logs/LogsFilter'
@@ -25,33 +27,38 @@ import { LogsMobileList } from '@/components/logs/LogsMobileList'
 import { LogsPagination } from '@/components/logs/LogsPagination'
 import { toast } from 'sonner'
 
+// useSearchParams needs a Suspense boundary in the App Router.
 export default function LogsPage() {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([])
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  return (
+    <Suspense fallback={<LogsTableSkeleton />}>
+      <LogsPageContent />
+    </Suspense>
+  )
+}
+
+function LogsPageContent() {
+  const { filters, setFilters, setSearch, clear } = useLogFilters()
+  const { sortBy, sortOrder, page: currentPage, perPage: itemsPerPage } = filters
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [sortBy, setSortBy] = useState<'date' | 'title' | 'created_at' | 'updated_at'>('date')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(10)
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
   const [selectedLogs, setSelectedLogs] = useState<Set<string>>(new Set())
   const [isSelectMode, setIsSelectMode] = useState(false)
 
-  const debouncedSearchTerm = useDebounce(searchTerm, 300)
-  const isSearching = searchTerm !== debouncedSearchTerm
+  // The box keeps what's typed; the URL gets it after a pause. When the URL
+  // changes on its own (Back, a cleared chip), the box follows it.
+  const [searchInput, setSearchInput] = useState(filters.search)
+  const [syncedSearch, setSyncedSearch] = useState(filters.search)
+  if (filters.search !== syncedSearch) {
+    setSyncedSearch(filters.search)
+    setSearchInput(filters.search)
+  }
+  const debouncedSearch = useDebounce(searchInput, 300)
+  const isSearching = searchInput !== debouncedSearch
+  useEffect(() => {
+    if (debouncedSearch === searchInput && debouncedSearch !== filters.search) setSearch(debouncedSearch)
+  }, [debouncedSearch, searchInput, filters.search, setSearch])
 
-  const { data, isLoading } = useLogs({
-    searchTerm: debouncedSearchTerm,
-    selectedTypes,
-    startDate,
-    endDate,
-    limit: itemsPerPage,
-    offset: (currentPage - 1) * itemsPerPage,
-    sortBy,
-    sortOrder,
-  })
+  const { data, isLoading } = useLogs(filters)
 
   const logs = useMemo(() => data?.logs || [], [data?.logs])
   const totalLogs = data?.total || 0
@@ -198,52 +205,31 @@ export default function LogsPage() {
     setExpandedRows(newExpanded)
   }, [expandedRows])
 
-  const toggleType = useCallback((type: string) => {
-    setSelectedTypes((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]
-    )
-  }, [])
-
-  const handleSort = useCallback((column: 'date' | 'title' | 'created_at' | 'updated_at') => {
+  const handleSort = useCallback((column: SortKey) => {
     if (sortBy === column) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')
+      setFilters({ sortOrder: sortOrder === 'asc' ? 'desc' : 'asc' })
     } else {
-      setSortBy(column)
-      setSortOrder('desc')
+      setFilters({ sortBy: column, sortOrder: column === 'deadline' || column === 'title' || column === 'entry_type' ? 'asc' : 'desc' })
     }
-  }, [sortBy, sortOrder])
+  }, [sortBy, sortOrder, setFilters])
 
   const clearFilters = useCallback(() => {
-    setSearchTerm('')
-    setSelectedTypes([])
-    setStartDate('')
-    setEndDate('')
-    setSortBy('date')
-    setSortOrder('desc')
-    setCurrentPage(1)
+    setSearchInput('')
+    clear()
     toast.success('Filters cleared')
-  }, [])
+  }, [clear])
 
-  const hasActiveFilters = useMemo(
-    () => !!(debouncedSearchTerm || selectedTypes.length > 0 || startDate || endDate || sortBy !== 'date' || sortOrder !== 'desc'),
-    [debouncedSearchTerm, selectedTypes, startDate, endDate, sortBy, sortOrder]
-  )
-
-  // Reset page when filters change
-  useEffect(() => {
-    if (currentPage !== 1) {
-      setCurrentPage(1)
-    }
-  }, [debouncedSearchTerm, selectedTypes, startDate, endDate, sortBy, sortOrder])
+  const hasActiveFilters = countActiveFilters(filters) > 0
+  const setCurrentPage = useCallback((page: number) => setFilters({ page }), [setFilters])
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Work Logs</h1>
           {hasActiveFilters && (
             <p className="text-sm text-muted-foreground mt-1">
-              {logs.length} result{logs.length !== 1 ? 's' : ''} found
+              {totalLogs} result{totalLogs !== 1 ? 's' : ''} found
             </p>
           )}
         </div>
@@ -261,33 +247,14 @@ export default function LogsPage() {
         />
       </div>
 
-      <ActiveFilters
-        searchTerm={debouncedSearchTerm}
-        selectedTypes={selectedTypes}
-        startDate={startDate}
-        endDate={endDate}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
-        onClearSearch={() => setSearchTerm('')}
-        onClearType={toggleType}
-        onClearStartDate={() => setStartDate('')}
-        onClearEndDate={() => setEndDate('')}
-        onClearSort={() => { setSortBy('date'); setSortOrder('desc'); }}
-      />
+      <ActiveFilters filters={filters} onChange={setFilters} />
 
       <LogsFilter
-        searchTerm={searchTerm}
-        selectedTypes={selectedTypes}
-        startDate={startDate}
-        endDate={endDate}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
+        filters={filters}
+        searchInput={searchInput}
         isSearching={isSearching}
-        onSearchChange={setSearchTerm}
-        onTypeToggle={toggleType}
-        onStartDateChange={setStartDate}
-        onEndDateChange={setEndDate}
-        onSortChange={(by, order) => { setSortBy(by as typeof sortBy); setSortOrder(order as typeof sortOrder); }}
+        onSearchChange={setSearchInput}
+        onChange={setFilters}
         onExport={handleExport}
       />
 
@@ -339,7 +306,7 @@ export default function LogsPage() {
               totalLogs={totalLogs}
               itemsPerPage={itemsPerPage}
               onPageChange={setCurrentPage}
-              onItemsPerPageChange={setItemsPerPage}
+              onItemsPerPageChange={(perPage) => setFilters({ perPage })}
             />
           </>
         )}

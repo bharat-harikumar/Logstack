@@ -106,18 +106,6 @@ export const bulkDeleteSchema = z.object({
   ids: z.array(z.string().min(1)).min(1, 'At least one ID is required').max(100, 'Maximum 100 items at a time'),
 })
 
-// Query params schema for logs list
-export const logsQuerySchema = z.object({
-  searchTerm: z.string().max(200).optional(),
-  selectedTypes: z.array(z.string()).optional(),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(10),
-  offset: z.coerce.number().int().min(0).default(0),
-  sortBy: z.enum(['date', 'title', 'created_at', 'updated_at']).default('date'),
-  sortOrder: z.enum(['asc', 'desc']).default('desc'),
-  includeDeleted: z.coerce.boolean().default(false),
-})
 
 // Type exports
 export type LogInput = z.infer<typeof logSchema>
@@ -131,5 +119,4 @@ export type SignupInput = z.infer<typeof signupSchema>
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
 export type BulkDeleteInput = z.infer<typeof bulkDeleteSchema>
-export type LogsQueryInput = z.infer<typeof logsQuerySchema>
 export type TodoInput = z.infer<typeof todoSchema>

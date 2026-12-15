@@ -1,5 +1,6 @@
 'use client'
 
+import { Fragment } from 'react'
 import { format, parseISO } from 'date-fns'
 import { Pencil, Trash2, ChevronDown, ChevronRight, FileText, Calendar, CheckSquare, Square } from 'lucide-react'
 import Link from 'next/link'
@@ -7,27 +8,42 @@ import { Card } from '@/components/ui/card'
 import { InlineEditTitle } from '@/components/InlineEditTitle'
 import { TYPE_STYLES, ENTRY_TYPES } from '@/lib/constants'
 import type { Log } from '@/lib/types'
+import type { SortKey } from '@/lib/log-filters'
+import { SortButton } from './SortButton'
 
 interface LogsTableProps {
   logs: Log[]
   isSelectMode: boolean
   selectedLogs: Set<string>
   expandedRows: Set<string>
-  sortBy: 'date' | 'title' | 'created_at' | 'updated_at'
+  sortBy: SortKey
   sortOrder: 'asc' | 'desc'
   onSelectLog: (id: string) => void
   onSelectAll: () => void
   onToggleExpand: (id: string) => void
-  onSort: (column: 'date' | 'title' | 'created_at' | 'updated_at') => void
+  onSort: (column: SortKey) => void
   onUpdateTitle: (id: string, title: string) => Promise<void>
   onDelete: (id: string) => void
 }
 
-function SortIcon({ column, sortBy, sortOrder }: { column: string; sortBy: string; sortOrder: string }) {
-  if (sortBy !== column) {
-    return <span className="ml-1 opacity-50">↕</span>
-  }
-  return sortOrder === 'asc' ? <span className="ml-1">↑</span> : <span className="ml-1">↓</span>
+function SortHeader({ column, label, sortBy, sortOrder, onSort }: {
+  column: SortKey
+  label: string
+  sortBy: SortKey
+  sortOrder: 'asc' | 'desc'
+  onSort: (column: SortKey) => void
+}) {
+  const sort = sortBy === column ? sortOrder : false
+  return (
+    <th
+      className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider"
+      aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : 'none'}
+    >
+      <SortButton sort={sort} onToggle={() => onSort(column)}>
+        {label}
+      </SortButton>
+    </th>
+  )
 }
 
 export function LogsTable({
@@ -66,33 +82,13 @@ export function LogsTable({
                 </th>
               )}
               <th className="px-6 py-4 w-10"></th>
-              <th 
-                className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider cursor-pointer hover:text-accent transition-colors"
-                onClick={() => onSort('date')}
-              >
-                <div className="flex items-center">
-                  Date
-                  <SortIcon column="date" sortBy={sortBy} sortOrder={sortOrder} />
-                </div>
-              </th>
-              <th className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider">
-                Type
-              </th>
-              <th 
-                className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider cursor-pointer hover:text-accent transition-colors"
-                onClick={() => onSort('title')}
-              >
-                <div className="flex items-center">
-                  Title
-                  <SortIcon column="title" sortBy={sortBy} sortOrder={sortOrder} />
-                </div>
-              </th>
+              <SortHeader column="date" label="Date" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
+              <SortHeader column="entry_type" label="Type" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
+              <SortHeader column="title" label="Title" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
               <th className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider">
                 TODOs
               </th>
-              <th className="px-6 py-4 text-left text-xs font-semibold text-foreground uppercase tracking-wider">
-                Deadline
-              </th>
+              <SortHeader column="deadline" label="Deadline" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />
               <th className="px-6 py-4 text-right text-xs font-semibold text-foreground uppercase tracking-wider">
                 Actions
               </th>
@@ -101,13 +97,13 @@ export function LogsTable({
           <tbody className="divide-y divide-border">
             {logs.map((log) => {
               const typeLabel = ENTRY_TYPES.find((t) => t.value === log.entry_type)?.label || log.entry_type
-              const todosCount = log.todos ? (typeof log.todos === 'string' ? JSON.parse(log.todos as string).length : (log.todos as unknown as { text: string; done: boolean }[]).length) : 0
+              const todosCount = log.todos?.length ?? 0
               const isExpanded = expandedRows.has(log.id)
               const hasDescription = log.description && log.description.trim() !== '' && log.description !== '<p></p>'
 
               return (
-                <>
-                  <tr key={log.id} className="hover:bg-accent/5 transition-all duration-150 border-b border-border/50">
+                <Fragment key={log.id}>
+                  <tr className="hover:bg-accent/5 transition-all duration-150 border-b border-border/50">
                     {isSelectMode && (
                       <td className="px-6 py-5 whitespace-nowrap">
                         <button
@@ -218,7 +214,7 @@ export function LogsTable({
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               )
             })}
           </tbody>
