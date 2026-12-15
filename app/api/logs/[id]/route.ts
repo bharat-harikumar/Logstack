@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireUser } from '@/lib/admin-guard'
+import { recordActivity } from '@/lib/db/activity'
 import { getLogById, updateLog, softDeleteLog, isValidObjectId } from '@/lib/db/logs'
 import { logSchema } from '@/lib/validation'
 import sanitizeHtml from 'sanitize-html'
@@ -82,6 +83,7 @@ export async function PATCH(
       return NextResponse.json({ error: 'NOT_FOUND', message: 'Log not found' }, { status: 404 })
     }
 
+    await recordActivity(session.user.id, 'log_updated')
     return NextResponse.json(log)
   } catch (error) {
     console.error('Error updating log:', error)
@@ -113,6 +115,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'NOT_FOUND', message: 'Log not found' }, { status: 404 })
     }
 
+    await recordActivity(session.user.id, 'log_deleted')
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error deleting log:', error)

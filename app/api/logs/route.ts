@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireUser } from '@/lib/admin-guard'
+import { recordActivity } from '@/lib/db/activity'
 import { getLogs, createLog, bulkSoftDeleteLogs } from '@/lib/db/logs'
 import { logSchema, bulkDeleteSchema } from '@/lib/validation'
 import sanitizeHtml from 'sanitize-html'
@@ -79,6 +80,7 @@ export async function POST(request: NextRequest) {
       deadline: deadline ?? null,
     })
 
+    await recordActivity(session.user.id, 'log_created')
     return NextResponse.json(log, { status: 201 })
   } catch (error) {
     console.error('Error creating log:', error)
@@ -108,6 +110,7 @@ export async function DELETE(request: NextRequest) {
 
     const deletedCount = await bulkSoftDeleteLogs(result.data.ids, session.user.id)
 
+    if (deletedCount > 0) await recordActivity(session.user.id, 'log_deleted', deletedCount)
     return NextResponse.json({ success: true, deletedCount })
   } catch (error) {
     console.error('Error bulk deleting logs:', error)
