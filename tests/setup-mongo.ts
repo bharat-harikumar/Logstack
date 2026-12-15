@@ -4,11 +4,14 @@ import { MongoClient } from 'mongodb'
 process.env.MONGODB_URI = inject('mongoUri')
 process.env.MONGODB_DB = 'logstack_test'
 
-/** Drops every collection in the test database. */
+/** Empties every collection in the test database; indexes stay, like in production. */
 export async function resetDb() {
   const client = await new MongoClient(process.env.MONGODB_URI!).connect()
   try {
-    await client.db(process.env.MONGODB_DB).dropDatabase()
+    const db = client.db(process.env.MONGODB_DB)
+    for (const c of await db.listCollections({}, { nameOnly: true }).toArray()) {
+      await db.collection(c.name).deleteMany({})
+    }
   } finally {
     await client.close()
   }
