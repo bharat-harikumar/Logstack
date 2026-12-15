@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useSession, signOut } from 'next-auth/react'
-import { LogOut, LayoutDashboard, FileText, Settings, User } from 'lucide-react'
+import { LogOut, LayoutDashboard, FileText, Settings, Shield, User } from 'lucide-react'
 import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 import {
@@ -15,11 +15,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { useProfile } from '@/lib/hooks/useProfile'
+import { isNavActive } from '@/lib/nav'
 
 const NAV_ITEMS = [
   { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Logs', href: '/dashboard/logs', icon: FileText },
-] as const
+]
+const ADMIN_ITEM = { name: 'Admin', href: '/dashboard/admin/users', icon: Shield }
 
 export function DashboardNav() {
   const pathname = usePathname()
@@ -35,6 +37,8 @@ export function DashboardNav() {
   }
 
   if (!session?.user) return null
+
+  const navItems = session.user.role === 'admin' ? [...NAV_ITEMS, ADMIN_ITEM] : NAV_ITEMS
 
   return (
     <motion.nav
@@ -54,14 +58,15 @@ export function DashboardNav() {
               </span>
             </Link>
             <div className="hidden sm:ml-8 sm:flex sm:space-x-2">
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const Icon = item.icon
-                const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
+                const isActive = isNavActive(pathname, item.href)
                 return (
                   <Link
                     key={item.name}
                     href={item.href}
                     className="relative"
+                    aria-current={isActive ? 'page' : undefined}
                   >
                     <motion.div
                       whileHover={{ scale: 1.05 }}
@@ -86,7 +91,7 @@ export function DashboardNav() {
             </span>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" className="rounded-full">
+                <Button variant="outline" size="icon" className="rounded-full" aria-label="Open menu">
                   <User className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -96,6 +101,23 @@ export function DashboardNav() {
                   <p className="text-xs text-muted-foreground">{profile?.email || session.user.email}</p>
                 </div>
                 <DropdownMenuSeparator />
+                {/* Phones: the top links are hidden below sm, so they live here */}
+                {navItems.map((item) => {
+                  const Icon = item.icon
+                  return (
+                    <DropdownMenuItem key={item.href} asChild className="sm:hidden">
+                      <Link
+                        href={item.href}
+                        aria-current={isNavActive(pathname, item.href) ? 'page' : undefined}
+                        className={`cursor-pointer ${isNavActive(pathname, item.href) ? 'text-accent' : ''}`}
+                      >
+                        <Icon className="mr-2 h-4 w-4" />
+                        {item.name}
+                      </Link>
+                    </DropdownMenuItem>
+                  )
+                })}
+                <DropdownMenuSeparator className="sm:hidden" />
                 <DropdownMenuItem asChild>
                   <Link href="/dashboard/settings" className="cursor-pointer">
                     <Settings className="mr-2 h-4 w-4" />
