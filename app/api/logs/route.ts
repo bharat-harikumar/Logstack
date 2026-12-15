@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { requireUser } from '@/lib/admin-guard'
 import { getLogs, createLog, bulkSoftDeleteLogs } from '@/lib/db/logs'
 import { logSchema, bulkDeleteSchema } from '@/lib/validation'
 import sanitizeHtml from 'sanitize-html'
@@ -8,10 +7,9 @@ import sanitizeHtml from 'sanitize-html'
 // GET /api/logs - Fetch logs with filters
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     const { searchParams } = new URL(request.url)
     const searchTerm = searchParams.get('search') || undefined
@@ -49,10 +47,9 @@ export async function GET(request: NextRequest) {
 // POST /api/logs - Create a new log
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     const body = await request.json()
 
@@ -95,10 +92,9 @@ export async function POST(request: NextRequest) {
 // DELETE /api/logs - Bulk soft delete
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     const body = await request.json()
 

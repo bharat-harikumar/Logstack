@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { compare, hash } from 'bcryptjs'
 import { authOptions } from '@/lib/auth'
 import { getUserById, updatePassword } from '@/lib/db/users'
+import { recordActivity } from '@/lib/db/activity'
 import { z } from 'zod'
 
 const changePasswordSchema = z.object({
@@ -57,6 +58,7 @@ export async function POST(request: NextRequest) {
 
     const newHash = await hash(newPassword, 12)
     await updatePassword(session.user.id, newHash)
+    await recordActivity(session.user.id, 'password_changed')
 
     return NextResponse.json({ success: true, message: 'Password updated successfully' })
   } catch (error) {

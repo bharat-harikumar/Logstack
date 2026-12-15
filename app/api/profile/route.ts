@@ -1,16 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { requireUser } from '@/lib/admin-guard'
 import { getUserProfile, updateUserProfile } from '@/lib/db/users'
 import { profileSchema } from '@/lib/validation'
 
 // GET /api/profile - Fetch user profile
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     const profile = await getUserProfile(session.user.id)
 
@@ -34,10 +32,9 @@ export async function GET() {
 // PATCH /api/profile - Update user profile
 export async function PATCH(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     const body = await request.json()
     

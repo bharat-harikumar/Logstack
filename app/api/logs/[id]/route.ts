@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { requireUser } from '@/lib/admin-guard'
 import { getLogById, updateLog, softDeleteLog, isValidObjectId } from '@/lib/db/logs'
 import { logSchema } from '@/lib/validation'
 import sanitizeHtml from 'sanitize-html'
@@ -12,10 +11,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     if (!isValidObjectId(id)) {
       return NextResponse.json({ error: 'INVALID_ID', message: 'Invalid log ID' }, { status: 400 })
@@ -44,10 +42,9 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     if (!isValidObjectId(id)) {
       return NextResponse.json({ error: 'INVALID_ID', message: 'Invalid log ID' }, { status: 400 })
@@ -102,10 +99,9 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'UNAUTHORIZED', message: 'Please sign in' }, { status: 401 })
-    }
+    const guard = await requireUser()
+    if ('response' in guard) return guard.response
+    const { session } = guard
 
     if (!isValidObjectId(id)) {
       return NextResponse.json({ error: 'INVALID_ID', message: 'Invalid log ID' }, { status: 400 })
