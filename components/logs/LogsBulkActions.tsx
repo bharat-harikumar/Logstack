@@ -1,6 +1,7 @@
 'use client'
 
-import { Plus, X, Download, Trash2, CheckSquare, Square } from 'lucide-react'
+import { Plus, X, Trash2, CheckSquare } from 'lucide-react'
+import { ExportMenu } from '@/components/export/ExportMenu'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 
@@ -8,7 +9,8 @@ interface LogsBulkActionsProps {
   isSelectMode: boolean
   selectedCount: number
   onSelectModeToggle: () => void
-  onBulkExport: (format: 'csv' | 'json') => void
+  exportQuery: string
+  selectedIds: string[]
   onBulkDelete: () => void
   hasActiveFilters: boolean
   onClearFilters: () => void
@@ -18,7 +20,8 @@ export function LogsBulkActions({
   isSelectMode,
   selectedCount,
   onSelectModeToggle,
-  onBulkExport,
+  exportQuery,
+  selectedIds,
   onBulkDelete,
   hasActiveFilters,
   onClearFilters,
@@ -27,14 +30,7 @@ export function LogsBulkActions({
     <div className="flex gap-3 flex-wrap">
       {isSelectMode && selectedCount > 0 && (
         <>
-          <Button 
-            variant="outline"
-            onClick={() => onBulkExport('csv')}
-            className="bg-accent/10 border-accent text-accent-foreground hover:bg-accent hover:text-white"
-          >
-            <Download className="h-5 w-5 mr-2" />
-            Export ({selectedCount})
-          </Button>
+          <ExportMenu query={exportQuery} ids={selectedIds} label={`Export (${selectedCount})`} />
           <Button 
             variant="destructive"
             onClick={onBulkDelete}

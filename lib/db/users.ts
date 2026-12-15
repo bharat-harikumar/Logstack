@@ -29,6 +29,9 @@ export interface UserDocument {
   lastLoginAt?: Date
   passwordResetToken?: string  // SHA-256 hash of the plain token
   passwordResetExpiry?: Date
+  role?: 'admin' | 'user'
+  mustChangePassword?: boolean
+  sessionVersion?: number  // bumped by an admin reset; older sessions are signed out
 }
 
 export interface UpdateUserInput {
@@ -118,7 +121,7 @@ export async function updatePassword(userId: string, passwordHash: string): Prom
 
   const result = await collection.updateOne(
     { _id: new ObjectId(userId) },
-    { $set: { passwordHash, updatedAt: now } }
+    { $set: { passwordHash, mustChangePassword: false, updatedAt: now } }
   )
 
   return result.modifiedCount > 0

@@ -1,210 +1,177 @@
 'use client'
 
-import { Search, X, Download, CalendarDays, FileText } from 'lucide-react'
+import { Search, X, CalendarDays, FileText, AlarmClock } from 'lucide-react'
 import { format, subDays, startOfWeek, endOfWeek, startOfMonth, endOfMonth } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Card } from '@/components/ui/card'
 import { DatePicker } from '@/components/DatePicker'
 import { ENTRY_TYPES, TYPE_COLORS } from '@/lib/constants'
+import { countActiveFilters, type DeadlineFilter, type LogFilters } from '@/lib/log-filters'
+import { FilterPanel } from './FilterPanel'
+import { ExportMenu } from '@/components/export/ExportMenu'
 
 interface LogsFilterProps {
-  searchTerm: string
-  selectedTypes: string[]
-  startDate: string
-  endDate: string
-  sortBy: 'date' | 'title' | 'created_at' | 'updated_at'
-  sortOrder: 'asc' | 'desc'
+  filters: LogFilters
+  searchInput: string
   isSearching: boolean
   onSearchChange: (value: string) => void
-  onTypeToggle: (type: string) => void
-  onStartDateChange: (value: string) => void
-  onEndDateChange: (value: string) => void
-  onSortChange: (sortBy: string, sortOrder: string) => void
-  onExport: (format: 'csv' | 'json') => void
+  onChange: (patch: Partial<LogFilters>) => void
+  /** URL query of the current filters, for exporting every matching log. */
+  exportQuery: string
 }
 
-export function LogsFilter({
-  searchTerm,
-  selectedTypes,
-  startDate,
-  endDate,
-  sortBy,
-  sortOrder,
-  isSearching,
-  onSearchChange,
-  onTypeToggle,
-  onStartDateChange,
-  onEndDateChange,
-  onSortChange,
-  onExport,
-}: LogsFilterProps) {
-  return (
-    <Card className="p-6 space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Search logs..."
-            value={searchTerm}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-10 pr-10"
-          />
-          {isSearching && (
-            <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-              <div className="h-5 w-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
-            </div>
-          )}
-          {searchTerm && !isSearching && (
-            <button
-              onClick={() => onSearchChange('')}
-              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+const SORT_OPTIONS = [
+  ['date-desc', 'Date (newest)'],
+  ['date-asc', 'Date (oldest)'],
+  ['title-asc', 'Title (A-Z)'],
+  ['title-desc', 'Title (Z-A)'],
+  ['entry_type-asc', 'Type (A-Z)'],
+  ['deadline-asc', 'Deadline (soonest)'],
+  ['deadline-desc', 'Deadline (latest)'],
+  ['created_at-desc', 'Created (newest)'],
+  ['created_at-asc', 'Created (oldest)'],
+  ['updated_at-desc', 'Updated (newest)'],
+  ['updated_at-asc', 'Updated (oldest)'],
+] as const
+
+const DEADLINE_CHIPS: { value: DeadlineFilter; label: string }[] = [
+  { value: 'overdue', label: 'Overdue' },
+  { value: 'next7', label: 'Due in 7 days' },
+  { value: 'none', label: 'No deadline' },
+]
+
+const day = (d: Date) => format(d, 'yyyy-MM-dd')
+const QUICK_RANGES: { label: string; range: () => [Date, Date] }[] = [
+  { label: 'Today', range: () => [new Date(), new Date()] },
+  { label: 'This week', range: () => [startOfWeek(new Date(), { weekStartsOn: 1 }), endOfWeek(new Date(), { weekStartsOn: 1 })] },
+  { label: 'This month', range: () => [startOfMonth(new Date()), endOfMonth(new Date())] },
+  { label: 'Last 7 days', range: () => [subDays(new Date(), 7), new Date()] },
+  { label: 'Last 30 days', range: () => [subDays(new Date(), 30), new Date()] },
+]
+
+export function LogsFilter({ filters, searchInput, isSearching, onSearchChange, onChange, exportQuery }: LogsFilterProps) {
+  const toggleType = (type: string) =>
+    onChange({ types: filters.types.includes(type) ? filters.types.filter((t) => t !== type) : [...filters.types, type] })
+
+  const search = (
+    <div className="relative">
+      <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+      <Input
+        type="text"
+        placeholder="Search logs"
+        aria-label="Search logs"
+        value={searchInput}
+        onChange={(e) => onSearchChange(e.target.value)}
+        className="pl-10 pr-10"
+      />
+      {isSearching && (
+        <div className="absolute right-3 top-1/2 -translate-y-1/2">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
         </div>
-
-        <DatePicker
-          value={startDate}
-          onChange={onStartDateChange}
-          placeholder="Start date"
-        />
-
-        <DatePicker
-          value={endDate}
-          onChange={onEndDateChange}
-          placeholder="End date"
-        />
-
-        <select
-          value={`${sortBy}-${sortOrder}`}
-          onChange={(e) => {
-            const [newSortBy, newSortOrder] = e.target.value.split('-') as [typeof sortBy, typeof sortOrder]
-            onSortChange(newSortBy, newSortOrder)
-          }}
-          className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      )}
+      {searchInput && !isSearching && (
+        <button
+          type="button"
+          onClick={() => onSearchChange('')}
+          aria-label="Clear search"
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
         >
-          <option value="date-desc">Date (Newest)</option>
-          <option value="date-asc">Date (Oldest)</option>
-          <option value="title-asc">Title (A-Z)</option>
-          <option value="title-desc">Title (Z-A)</option>
-          <option value="created_at-desc">Created (Newest)</option>
-          <option value="created_at-asc">Created (Oldest)</option>
-          <option value="updated_at-desc">Updated (Newest)</option>
-          <option value="updated_at-asc">Updated (Oldest)</option>
-        </select>
+          <X className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  )
 
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => onExport('csv')}
-            className="flex-1 hover:bg-accent hover:text-accent-foreground transition-colors"
-            title="Export all logs as CSV"
-          >
-            <Download className="-ml-1 mr-2 h-4 w-4" />
-            CSV
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => onExport('json')}
-            className="flex-1 hover:bg-accent hover:text-accent-foreground transition-colors"
-            title="Export all logs as JSON"
-          >
-            <Download className="-ml-1 mr-2 h-4 w-4" />
-            JSON
-          </Button>
-        </div>
+  return (
+    <FilterPanel activeCount={countActiveFilters({ ...filters, search: '' })} lead={search}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <DatePicker value={filters.startDate} onChange={(v: string) => onChange({ startDate: v })} placeholder="Start date" />
+        <DatePicker value={filters.endDate} onChange={(v: string) => onChange({ endDate: v })} placeholder="End date" />
+        <select
+          aria-label="Sort logs"
+          value={`${filters.sortBy}-${filters.sortOrder}`}
+          onChange={(e) => {
+            const i = e.target.value.lastIndexOf('-')
+            onChange({
+              sortBy: e.target.value.slice(0, i) as LogFilters['sortBy'],
+              sortOrder: e.target.value.slice(i + 1) as LogFilters['sortOrder'],
+            })
+          }}
+          className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {SORT_OPTIONS.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <ExportMenu query={exportQuery} label="Export matching" className="w-full" />
       </div>
 
       <div className="h-px bg-border" />
 
       <div className="space-y-4">
-        <div className="flex items-center gap-3">
-          <CalendarDays className="h-5 w-5 text-foreground" />
-          <span className="text-sm font-semibold text-foreground">Quick Filters:</span>
-          <div className="flex flex-wrap gap-2">
+        <FilterRow icon={<CalendarDays className="h-5 w-5" />} label="Quick filters">
+          {QUICK_RANGES.map(({ label, range }) => (
             <Button
+              key={label}
               variant="outline"
               size="sm"
               onClick={() => {
-                const today = format(new Date(), 'yyyy-MM-dd')
-                onStartDateChange(today)
-                onEndDateChange(today)
+                const [start, end] = range()
+                onChange({ startDate: day(start), endDate: day(end) })
               }}
             >
-              Today
+              {label}
             </Button>
+          ))}
+        </FilterRow>
+        <FilterRow icon={<AlarmClock className="h-5 w-5" />} label="Deadline and todos">
+          {DEADLINE_CHIPS.map((chip) => (
             <Button
-              variant="outline"
+              key={chip.value}
+              variant={filters.deadline === chip.value ? 'default' : 'outline'}
               size="sm"
-              onClick={() => {
-                const start = startOfWeek(new Date(), { weekStartsOn: 1 })
-                const end = endOfWeek(new Date(), { weekStartsOn: 1 })
-                onStartDateChange(format(start, 'yyyy-MM-dd'))
-                onEndDateChange(format(end, 'yyyy-MM-dd'))
-              }}
+              aria-pressed={filters.deadline === chip.value}
+              onClick={() => onChange({ deadline: filters.deadline === chip.value ? undefined : chip.value })}
             >
-              This Week
+              {chip.label}
             </Button>
+          ))}
+          <Button
+            variant={filters.openTodos ? 'default' : 'outline'}
+            size="sm"
+            aria-pressed={filters.openTodos}
+            onClick={() => onChange({ openTodos: !filters.openTodos })}
+          >
+            Has open todos
+          </Button>
+        </FilterRow>
+        <FilterRow icon={<FileText className="h-5 w-5" />} label="Entry types">
+          {ENTRY_TYPES.map((type) => (
             <Button
-              variant="outline"
+              key={type.value}
+              variant={filters.types.includes(type.value) ? 'default' : 'outline'}
               size="sm"
-              onClick={() => {
-                const start = startOfMonth(new Date())
-                const end = endOfMonth(new Date())
-                onStartDateChange(format(start, 'yyyy-MM-dd'))
-                onEndDateChange(format(end, 'yyyy-MM-dd'))
-              }}
+              aria-pressed={filters.types.includes(type.value)}
+              onClick={() => toggleType(type.value)}
+              className={`transition-all ${filters.types.includes(type.value) ? TYPE_COLORS[type.value] : 'hover:border-accent'}`}
             >
-              This Month
+              {type.label}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const end = format(new Date(), 'yyyy-MM-dd')
-                const start = format(subDays(new Date(), 7), 'yyyy-MM-dd')
-                onStartDateChange(start)
-                onEndDateChange(end)
-              }}
-            >
-              Last 7 Days
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const end = format(new Date(), 'yyyy-MM-dd')
-                const start = format(subDays(new Date(), 30), 'yyyy-MM-dd')
-                onStartDateChange(start)
-                onEndDateChange(end)
-              }}
-            >
-              Last 30 Days
-            </Button>
-          </div>
-        </div>
-        
-        <div className="flex items-center gap-3">
-          <FileText className="h-5 w-5 text-foreground" />
-          <span className="text-sm font-semibold text-foreground">Entry Types:</span>
-          <div className="flex flex-wrap gap-2">
-            {ENTRY_TYPES.map((type) => (
-              <Button
-                key={type.value}
-                variant={selectedTypes.includes(type.value) ? "default" : "outline"}
-                size="sm"
-                onClick={() => onTypeToggle(type.value)}
-                className={`transition-all ${selectedTypes.includes(type.value) ? TYPE_COLORS[type.value] : 'hover:border-accent'}`}
-              >
-                {type.label}
-              </Button>
-            ))}
-          </div>
-        </div>
+          ))}
+        </FilterRow>
       </div>
-    </Card>
+    </FilterPanel>
+  )
+}
+
+function FilterRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+      <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground md:w-44">
+        {icon}
+        {label}
+      </span>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
   )
 }

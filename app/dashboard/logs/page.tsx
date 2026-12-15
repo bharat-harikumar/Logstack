@@ -1,7 +1,6 @@
 'use client'
 
-import { useState, useMemo, useCallback, useEffect } from 'react'
-import { format } from 'date-fns'
+import { Suspense, useState, useMemo, useCallback, useEffect } from 'react'
 import { useDebounce } from '@/lib/hooks/useDebounce'
 import { FileText } from 'lucide-react'
 import { LogsTableSkeleton } from '@/components/LogsTableSkeleton'
@@ -16,6 +15,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useLogs } from '@/lib/hooks/useLogs'
+import { useLogFilters } from '@/lib/hooks/useLogFilters'
+import { countActiveFilters, toSearchParams, type SortKey } from '@/lib/log-filters'
 import { useDeleteLog, useBulkDeleteLogs, useUpdateLog } from '@/lib/hooks/useLogMutations'
 import { ActiveFilters } from '@/components/logs/ActiveFilters'
 import { LogsFilter } from '@/components/logs/LogsFilter'
@@ -25,33 +26,38 @@ import { LogsMobileList } from '@/components/logs/LogsMobileList'
 import { LogsPagination } from '@/components/logs/LogsPagination'
 import { toast } from 'sonner'
 
+// useSearchParams needs a Suspense boundary in the App Router.
 export default function LogsPage() {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([])
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
+  return (
+    <Suspense fallback={<LogsTableSkeleton />}>
+      <LogsPageContent />
+    </Suspense>
+  )
+}
+
+function LogsPageContent() {
+  const { filters, setFilters, setSearch, clear } = useLogFilters()
+  const { sortBy, sortOrder, page: currentPage, perPage: itemsPerPage } = filters
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [sortBy, setSortBy] = useState<'date' | 'title' | 'created_at' | 'updated_at'>('date')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(10)
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set())
   const [selectedLogs, setSelectedLogs] = useState<Set<string>>(new Set())
   const [isSelectMode, setIsSelectMode] = useState(false)
 
-  const debouncedSearchTerm = useDebounce(searchTerm, 300)
-  const isSearching = searchTerm !== debouncedSearchTerm
+  // The box keeps what's typed; the URL gets it after a pause. When the URL
+  // changes on its own (Back, a cleared chip), the box follows it.
+  const [searchInput, setSearchInput] = useState(filters.search)
+  const [syncedSearch, setSyncedSearch] = useState(filters.search)
+  if (filters.search !== syncedSearch) {
+    setSyncedSearch(filters.search)
+    setSearchInput(filters.search)
+  }
+  const debouncedSearch = useDebounce(searchInput, 300)
+  const isSearching = searchInput !== debouncedSearch
+  useEffect(() => {
+    if (debouncedSearch === searchInput && debouncedSearch !== filters.search) setSearch(debouncedSearch)
+  }, [debouncedSearch, searchInput, filters.search, setSearch])
 
-  const { data, isLoading } = useLogs({
-    searchTerm: debouncedSearchTerm,
-    selectedTypes,
-    startDate,
-    endDate,
-    limit: itemsPerPage,
-    offset: (currentPage - 1) * itemsPerPage,
-    sortBy,
-    sortOrder,
-  })
+  const { data, isLoading } = useLogs(filters)
 
   const logs = useMemo(() => data?.logs || [], [data?.logs])
   const totalLogs = data?.total || 0
@@ -85,91 +91,6 @@ export default function LogsPage() {
     return updateMutation.mutateAsync({ id, data: { title: newTitle } })
   }, [updateMutation])
 
-  const handleBulkExport = useCallback((exportFormat: 'csv' | 'json') => {
-    const selectedLogsData = logs.filter(log => selectedLogs.has(log.id))
-    
-    if (exportFormat === 'csv') {
-      const headers = ['id', 'date', 'entry_type', 'title', 'todos', 'description', 'deadline']
-      const csvContent = [
-        headers.join(','),
-        ...selectedLogsData.map((log) =>
-          headers.map(h => {
-            const value = log[h as keyof typeof log]
-            if (h === 'todos') return `"${JSON.stringify(value || []).replace(/"/g, '""')}"`
-            if (typeof value === 'string' && value.includes(',')) return `"${value.replace(/"/g, '""')}"`
-            return value || ''
-          }).join(',')
-        ),
-      ].join('\n')
-
-      const blob = new Blob([csvContent], { type: 'text/csv' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `selected-logs-${format(new Date(), 'yyyyMMdd')}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success(`${selectedLogs.size} log(s) exported as CSV`)
-    } else {
-      const jsonContent = JSON.stringify(selectedLogsData, null, 2)
-      const blob = new Blob([jsonContent], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `selected-logs-${format(new Date(), 'yyyyMMdd')}.json`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success(`${selectedLogs.size} log(s) exported as JSON`)
-    }
-  }, [logs, selectedLogs])
-
-  const handleExport = useCallback((exportFormat: 'csv' | 'json') => {
-    if (logs.length === 0) {
-      toast.error('No logs to export')
-      return
-    }
-
-    if (exportFormat === 'csv') {
-      const headers = ['id', 'date', 'entry_type', 'title', 'todos', 'description', 'deadline', 'created_at', 'updated_at']
-      const csvContent = [
-        headers.join(','),
-        ...logs.map((log) =>
-          headers
-            .map((header) => {
-              const value = log[header as keyof typeof log]
-              if (header === 'todos') {
-                return `"${JSON.stringify(value || []).replace(/"/g, '""')}"`
-              }
-              if (typeof value === 'string' && value.includes(',')) {
-                return `"${value.replace(/"/g, '""')}"`
-              }
-              return value || ''
-            })
-            .join(',')
-        ),
-      ].join('\n')
-
-      const blob = new Blob([csvContent], { type: 'text/csv' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `worklogs-${format(new Date(), 'yyyyMMdd')}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('CSV exported successfully')
-    } else {
-      const jsonContent = JSON.stringify(logs, null, 2)
-      const blob = new Blob([jsonContent], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `worklogs-${format(new Date(), 'yyyyMMdd')}.json`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success('JSON exported successfully')
-    }
-  }, [logs])
-
   const toggleSelectAll = useCallback(() => {
     if (selectedLogs.size === logs.length) {
       setSelectedLogs(new Set())
@@ -198,52 +119,32 @@ export default function LogsPage() {
     setExpandedRows(newExpanded)
   }, [expandedRows])
 
-  const toggleType = useCallback((type: string) => {
-    setSelectedTypes((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type]
-    )
-  }, [])
-
-  const handleSort = useCallback((column: 'date' | 'title' | 'created_at' | 'updated_at') => {
+  const handleSort = useCallback((column: SortKey) => {
     if (sortBy === column) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')
+      setFilters({ sortOrder: sortOrder === 'asc' ? 'desc' : 'asc' })
     } else {
-      setSortBy(column)
-      setSortOrder('desc')
+      setFilters({ sortBy: column, sortOrder: column === 'deadline' || column === 'title' || column === 'entry_type' ? 'asc' : 'desc' })
     }
-  }, [sortBy, sortOrder])
+  }, [sortBy, sortOrder, setFilters])
 
   const clearFilters = useCallback(() => {
-    setSearchTerm('')
-    setSelectedTypes([])
-    setStartDate('')
-    setEndDate('')
-    setSortBy('date')
-    setSortOrder('desc')
-    setCurrentPage(1)
+    setSearchInput('')
+    clear()
     toast.success('Filters cleared')
-  }, [])
+  }, [clear])
 
-  const hasActiveFilters = useMemo(
-    () => !!(debouncedSearchTerm || selectedTypes.length > 0 || startDate || endDate || sortBy !== 'date' || sortOrder !== 'desc'),
-    [debouncedSearchTerm, selectedTypes, startDate, endDate, sortBy, sortOrder]
-  )
-
-  // Reset page when filters change
-  useEffect(() => {
-    if (currentPage !== 1) {
-      setCurrentPage(1)
-    }
-  }, [debouncedSearchTerm, selectedTypes, startDate, endDate, sortBy, sortOrder])
+  const hasActiveFilters = countActiveFilters(filters) > 0
+  const exportQuery = useMemo(() => toSearchParams(filters).toString(), [filters])
+  const setCurrentPage = useCallback((page: number) => setFilters({ page }), [setFilters])
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Work Logs</h1>
           {hasActiveFilters && (
             <p className="text-sm text-muted-foreground mt-1">
-              {logs.length} result{logs.length !== 1 ? 's' : ''} found
+              {totalLogs} result{totalLogs !== 1 ? 's' : ''} found
             </p>
           )}
         </div>
@@ -254,41 +155,23 @@ export default function LogsPage() {
             setIsSelectMode(!isSelectMode)
             setSelectedLogs(new Set())
           }}
-          onBulkExport={handleBulkExport}
+          exportQuery={exportQuery}
+          selectedIds={Array.from(selectedLogs)}
           onBulkDelete={handleBulkDelete}
           hasActiveFilters={hasActiveFilters}
           onClearFilters={clearFilters}
         />
       </div>
 
-      <ActiveFilters
-        searchTerm={debouncedSearchTerm}
-        selectedTypes={selectedTypes}
-        startDate={startDate}
-        endDate={endDate}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
-        onClearSearch={() => setSearchTerm('')}
-        onClearType={toggleType}
-        onClearStartDate={() => setStartDate('')}
-        onClearEndDate={() => setEndDate('')}
-        onClearSort={() => { setSortBy('date'); setSortOrder('desc'); }}
-      />
+      <ActiveFilters filters={filters} onChange={setFilters} />
 
       <LogsFilter
-        searchTerm={searchTerm}
-        selectedTypes={selectedTypes}
-        startDate={startDate}
-        endDate={endDate}
-        sortBy={sortBy}
-        sortOrder={sortOrder}
+        filters={filters}
+        searchInput={searchInput}
         isSearching={isSearching}
-        onSearchChange={setSearchTerm}
-        onTypeToggle={toggleType}
-        onStartDateChange={setStartDate}
-        onEndDateChange={setEndDate}
-        onSortChange={(by, order) => { setSortBy(by as typeof sortBy); setSortOrder(order as typeof sortOrder); }}
-        onExport={handleExport}
+        onSearchChange={setSearchInput}
+        onChange={setFilters}
+        exportQuery={exportQuery}
       />
 
       {/* Mobile Card View */}
@@ -339,7 +222,7 @@ export default function LogsPage() {
               totalLogs={totalLogs}
               itemsPerPage={itemsPerPage}
               onPageChange={setCurrentPage}
-              onItemsPerPageChange={setItemsPerPage}
+              onItemsPerPageChange={(perPage) => setFilters({ perPage })}
             />
           </>
         )}

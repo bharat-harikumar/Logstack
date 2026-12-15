@@ -121,7 +121,7 @@ export default function LoginPage() {
             </Suspense>
 
             <div className="mt-6 text-center text-sm">
-              <span className="text-muted-foreground">Don't have an account? </span>
+              <span className="text-muted-foreground">Don&apos;t have an account? </span>
               <Link href="/signup" className="text-accent hover:text-accent/80 font-medium transition-colors">
                 Sign up
               </Link>

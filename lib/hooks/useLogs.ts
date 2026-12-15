@@ -1,61 +1,34 @@
 import { useQuery } from '@tanstack/react-query'
+import { signOut } from 'next-auth/react'
 import type { Log } from '@/lib/types'
-
-interface UseLogsOptions {
-  searchTerm?: string
-  selectedTypes?: string[]
-  startDate?: string
-  endDate?: string
-  limit?: number
-  offset?: number
-  includeDeleted?: boolean
-  sortBy?: 'date' | 'title' | 'created_at' | 'updated_at'
-  sortOrder?: 'asc' | 'desc'
-}
+import { localNow, toSearchParams, type LogFilters } from '@/lib/log-filters'
 
 interface UseLogsResult {
   logs: Log[]
   total: number
 }
 
-export function useLogs(options: UseLogsOptions = {}) {
-  const { 
-    searchTerm = '', 
-    selectedTypes = [], 
-    startDate = '', 
-    endDate = '',
-    limit = 10,
-    offset = 0,
-    sortBy = 'date',
-    sortOrder = 'desc'
-  } = options
+/** One page of logs for the URL query. A 401 (signed out or session revoked) goes to login. */
+export async function fetchLogsPage(query: string): Promise<UseLogsResult> {
+  const params = new URLSearchParams(query)
+  // Deadlines are stored in local time; the server compares against the browser's clock.
+  params.set('now', localNow())
+  const response = await fetch(`/api/logs?${params.toString()}`)
+  if (response.status === 401) {
+    await signOut({ callbackUrl: '/login' })
+    throw new Error('Signed out')
+  }
+  if (!response.ok) throw new Error('Failed to fetch logs')
+  return response.json()
+}
 
-  // Build query string
-  const params = new URLSearchParams()
-  if (searchTerm) params.set('search', searchTerm)
-  if (selectedTypes.length > 0) params.set('types', selectedTypes.join(','))
-  if (startDate) params.set('startDate', startDate)
-  if (endDate) params.set('endDate', endDate)
-  params.set('limit', String(limit))
-  params.set('offset', String(offset))
-  params.set('sortBy', sortBy)
-  params.set('sortOrder', sortOrder)
-
+export function useLogs(filters: LogFilters) {
+  const query = toSearchParams(filters).toString()
   return useQuery({
-    queryKey: ['logs', searchTerm, selectedTypes, startDate, endDate, limit, offset, sortBy, sortOrder],
-    queryFn: async (): Promise<UseLogsResult> => {
-      const response = await fetch(`/api/logs?${params.toString()}`)
-      
-      if (!response.ok) {
-        if (response.status === 401) {
-          return { logs: [], total: 0 }
-        }
-        throw new Error('Failed to fetch logs')
-      }
-      
-      return response.json()
-    },
-    staleTime: 30 * 1000, // 30 seconds - replaced real-time with polling
-    refetchInterval: 30 * 1000, // Poll every 30 seconds as replacement for real-time
+    queryKey: ['logs', query],
+    queryFn: () => fetchLogsPage(query),
+    placeholderData: (previous) => previous,
+    staleTime: 30 * 1000,
+    refetchInterval: 30 * 1000,
   })
 }

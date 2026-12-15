@@ -30,10 +30,10 @@ export function LogsPagination({
         <select
           value={itemsPerPage}
           onChange={(e) => {
+            // Changing page size goes back to page 1 in the same URL update.
             onItemsPerPageChange(Number(e.target.value))
-            onPageChange(1)
           }}
-          className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent hover:border-accent transition-colors"
+          className="h-9 rounded-lg border border-input bg-background px-3 py-1 text-sm ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-accent hover:border-accent transition-colors"
         >
           <option value={10}>10 per page</option>
           <option value={25}>25 per page</option>

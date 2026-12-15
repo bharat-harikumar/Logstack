@@ -1,33 +1,32 @@
 import { withAuth } from 'next-auth/middleware'
 import { NextResponse } from 'next/server'
+import { decideAccess, type AccessToken } from '@/lib/access'
+import type { JWT } from 'next-auth/jwt'
+
+const toAccessToken = (token: JWT | null): AccessToken =>
+  token ? { role: token.role ?? 'user', mustChangePassword: token.mustChangePassword ?? false } : null
 
 export default withAuth(
-  function middleware(req) {
-    // Add any additional middleware logic here
-    return NextResponse.next()
+  function proxy(req) {
+    const decision = decideAccess(req.nextUrl.pathname, toAccessToken(req.nextauth.token))
+    switch (decision) {
+      case 'change-password':
+        return NextResponse.redirect(new URL('/change-password', req.url))
+      case 'password-change-required-json':
+        return NextResponse.json(
+          { error: 'PASSWORD_CHANGE_REQUIRED', message: 'Change your temporary password first' },
+          { status: 403 }
+        )
+      case 'dashboard':
+        return NextResponse.redirect(new URL('/dashboard', req.url))
+      default:
+        return NextResponse.next()
+    }
   },
   {
     callbacks: {
-      authorized: ({ token, req }) => {
-        const { pathname } = req.nextUrl
-        
-        // Allow public routes
-        if (
-          pathname === '/login' ||
-          pathname === '/forgot-password' ||
-          pathname.startsWith('/reset-password') ||
-          pathname.startsWith('/api/auth/')
-        ) {
-          return true
-        }
-        
-        // Require authentication for dashboard routes
-        if (pathname.startsWith('/dashboard')) {
-          return !!token
-        }
-        
-        return true
-      },
+      // Only 'login' sends the visitor to the sign-in page; every other outcome is handled above.
+      authorized: ({ token, req }) => decideAccess(req.nextUrl.pathname, toAccessToken(token)) !== 'login',
     },
   }
 )
@@ -35,8 +34,10 @@ export default withAuth(
 export const config = {
   matcher: [
     '/dashboard/:path*',
-    '/login',
-    '/forgot-password',
-    '/reset-password/:path*',
+    '/change-password',
+    '/api/logs/:path*',
+    '/api/search',
+    '/api/profile/:path*',
+    '/api/admin/:path*',
   ],
 }

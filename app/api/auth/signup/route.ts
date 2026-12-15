@@ -3,6 +3,8 @@ import { hash } from 'bcryptjs'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import clientPromise from '@/lib/mongodb'
+import { isEmailAllowed, removeAllowedEmail } from '@/lib/db/allowed-emails'
+import { recordActivity } from '@/lib/db/activity'
 import { signupSchema } from '@/lib/validation'
 
 export async function POST(request: NextRequest) {
@@ -24,6 +26,16 @@ export async function POST(request: NextRequest) {
     const db = client.db(process.env.MONGODB_DB)
     const usersCollection = db.collection('users')
     
+    // Invite only: the email must be on the admin's list. The very first user
+    // (empty database) may sign up so a fresh install can be bootstrapped.
+    const isFirstUser = (await usersCollection.estimatedDocumentCount()) === 0
+    if (!isFirstUser && !(await isEmailAllowed(email))) {
+      return NextResponse.json(
+        { error: 'NOT_INVITED', message: "This email isn't invited. Ask the admin to add it." },
+        { status: 403 }
+      )
+    }
+
     // Check if user already exists
     const existingUser = await usersCollection.findOne({ email: email.toLowerCase() })
     if (existingUser) {
@@ -55,6 +67,9 @@ export async function POST(request: NextRequest) {
       updatedAt: now,
     })
     
+    await removeAllowedEmail(email) // the invite is used up
+    await recordActivity(insertResult.insertedId.toString(), 'signup')
+
     return NextResponse.json({
       success: true,
       message: 'Account created successfully',

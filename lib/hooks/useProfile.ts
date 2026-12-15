@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useSession } from 'next-auth/react'
+import { signOut, useSession } from 'next-auth/react'
 import type { Profile } from '@/lib/types'
 
 export function useProfile() {
@@ -14,7 +14,10 @@ export function useProfile() {
       const response = await fetch('/api/profile')
       
       if (!response.ok) {
-        if (response.status === 401) return null
+        if (response.status === 401) {
+          await signOut({ callbackUrl: '/login' })
+          return null
+        }
         throw new Error('Failed to fetch profile')
       }
       

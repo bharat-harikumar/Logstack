@@ -32,3 +32,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local agent workspace
+.superpowers/
+
+# personal data export: keep out of git
+logs_rows.sql
